@@ -4,28 +4,7 @@ STACK 100h
 DATASEG
 ; --------------------------
 ; Your variables here
-;menue db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '     ;;;;;;;;;                                                        ',13,10
-;	  db '     ;;;;;;;;;                                                        ',13,10
-;	  db '        ;;                                                            ',13,10
-;	  db '        ;;                                                            ',13,10
-;	  db '        ;;                                                            ',13,10
-;	  db '        ;;                                                            ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
-;	  db '                                                                      ',13,10
+mode db 8*14*4 dup(0) ;3d array that saves the mode of the walls
 ; --------------------------
 CODESEG
 
@@ -44,6 +23,386 @@ pop di
 ret
 endp
 
+proc outline ;proc that draws the outlines of the maze
+push bp
+mov bp, sp
+push di
+push ax
+push cx
+push si
+	mov si, [bp+4]
+	mov di, 20*320 + 20
+	mov cx, 20*320 + (320 - 20)
+	mov ax, 2h
+	looop:
+		mov [es:di], ax
+		inc di
+		cmp di, cx
+		jne looop
+		add di, 20*320 - (320 - 20*2)
+		add cx, 20*320
+		cmp cx, (200-20) * 320 + (320 - 20)
+		jbe looop
+	mov di, 20*320 + 20
+	mov cx, (200-20)*320 + 20
+	mov ax, 2h
+	line:
+		mov [es:di], ax
+		add di, 320
+		cmp di, cx
+		jne line
+		add di, 20 - (200 - 20*2)*320
+		add cx, 20
+		cmp cx, (200-20)*320 + (320 - 20)
+		jbe line
+	mov di, (200-20)*320+40
+	mov ax, 0
+	mov cx, (200-20)*320+20
+	delete:
+	mov [es:di], ax
+	dec di
+	cmp di, cx
+	jae delete
+	mov [byte ptr si + 3], 1
+pop si
+pop cx
+pop ax
+pop di
+pop bp
+ret 2
+endp
+
+proc find ;proc that finds the closest closed wall to the entrance
+push bp
+mov bp, sp
+push cx
+push di
+push si
+push ax
+push dx
+	mov si, [bp+4]
+	mov di, (200-20)*320+20
+	mov cx, 0
+	search:
+	push si
+	add si, cx
+	cmp [word ptr si], 0
+	jne not_found
+	cmp [word ptr si + 2], 0
+	jne not_found
+	pop si
+	jmp found
+	not_found:
+	;;;checks if it needs to move to the next line
+	add cx, 4
+	mov ax, cx
+	mov dl, 14*4
+	div dl
+	cmp ah, 0
+	je next_line
+	;;;;;;;
+	add di, 20
+	pop si
+	jmp search
+	next_line:
+	sub di, 320*20
+	sub di, (320-20)
+	pop si
+	jmp search
+	found:
+	mov [bp+4], di
+	mov [bp+6], cx
+pop dx
+pop ax
+pop si
+pop di
+pop cx
+pop bp
+ret
+endp
+
+	
+
+proc generate ;proc that gets the location of the array of the walls, and earses random walls in the maze in the direction of the exit
+push bp
+mov bp, sp
+push di
+push ax
+push cx
+push dx
+push si
+	mov si, [bp+4]
+	mov cx, 0
+	mov di, (200-20)*320+20
+	push si
+	jmp rand
+	check: ;checks if there is no more options to go (if it's stuck)
+	mov ax, cx
+	mov dl, 14*4
+	div dl
+	cmp ah, 0
+	je left_row
+	cmp [word ptr si - 4], 0
+	jne left_row
+	cmp [word ptr si - 4+2], 0
+	je rand
+	left_row:
+	cmp ah, 13*4
+	jne not_right_row
+	jmp right
+	not_right_row:
+	cmp [word ptr si + 4], 0
+	jne right_row
+	cmp [word ptr si + 4+2], 0
+	je rand
+	right_row:
+	cmp cx, 7*14*4
+	jae top_line
+	cmp [word ptr si + 14*4], 0
+	jne top_line
+	cmp [word ptr si + 14*4+2], 0
+	je rand
+	top_line:
+	cmp cx, 14*4
+	jbe bottom_line
+	cmp [word ptr si - 14*4], 0
+	jne bottom_line
+	cmp [word ptr si - 14*4+2], 0
+	je rand
+	bottom_line:
+	mov si, [bp+4]
+	push si
+	push si
+	call find
+	pop di
+	pop cx
+	
+	;;;connects the routes
+	mov ax, 0
+	mov dx, di
+	sub dx, 320*20	
+	mov ax, 0
+	push di
+	connect_routes:
+		mov [es:di], ax
+		sub di, 320
+		cmp di, dx
+	jne connect_routes
+	pop di
+	add si, cx
+	mov [byte ptr si], 1
+	;;;;;;;
+;;;;;
+	rand:
+	pop si
+	push si
+	add si, cx
+	call delay
+	push es
+	mov ax, 40h
+	mov es, ax
+	mov ax, [es:6Ch]
+	pop es
+	and ax, 011b
+	;;;;;;;;;;;;
+	cmp ax, 0
+	je left
+	cmp ax, 1
+	je right
+	cmp ax, 2
+	jne not_up
+	jmp up
+	not_up:
+	cmp ax, 3
+	jne rand
+	jmp down
+	
+	left:
+		;;;;;;checks that the wall that's going to be removed isn't on the left row
+		mov ax, cx
+		mov dl, 14*4
+		div dl
+		cmp ah, 0
+		je rand
+		;;;;;;;;;;;;;;;;
+		;;;;;;;;;;;;;;;;checks that the block that's going to be next does'nt have removed walls 
+		;push si
+		mov dx, si
+		cmp [word ptr si - 4], 0
+		jne back_l
+		cmp [word ptr si - 4+2], 0
+		je open_l
+		
+		back_l:
+		;pop si
+		jmp check
+		;;;;;;;;;;;;;;;;;
+		open_l:
+		mov [byte ptr si], 1
+		mov [byte ptr si - 4+2], 1
+		;pop si
+		
+		sub cx, 4
+		mov dx, di
+		sub dx, 320*20	
+		mov ax, 0
+		push di
+		left_del:
+			mov [es:di], ax
+			sub di, 320
+			cmp di, dx
+		jne left_del
+		pop di
+		sub di, 20
+		jmp done
+		
+	right:
+		;;;;;;;;checks that the wall that's going to be removed isn't on the right row
+		mov ax, cx
+		mov dl, 14*4
+		div dl
+		cmp ah, 13*4
+		jne not_final_open
+		jmp final_open
+		;;;;;;;;;;;;;;
+		;;;;;;;;checks that the block that's going to be next does'nt have removed walls 
+		;push si
+		not_final_open:
+		cmp [word ptr si + 4], 0
+		jne back_r
+		cmp [word ptr si + 4+2], 0
+		je open_r
+		back_r:
+		;pop si
+		jmp check
+		;;;;;;;;;;;;
+
+		open_r:
+		mov [byte ptr si + 2], 1
+		mov [byte ptr si  + 4], 1
+		;pop si
+		
+		add cx, 4
+		push di
+		add di, 20
+		mov dx, di
+		sub dx, 320*20
+		mov ax, 0
+		right_del:
+			mov [es:di], ax
+			sub di, 320
+			cmp di, dx
+		jne right_del
+		pop di
+		add di, 20
+		jmp done
+		
+	up:
+		;;;;;;checks that the wall that's going to be removed isn't on the top line
+		cmp cx, 7*14*4
+		jb good_2
+		jmp rand
+		good_2:
+		;;;;;;;;;;;;;;;
+		;;;;;;;;;;checks that the block that's going to be next does'nt have removed walls 
+		;push si
+		cmp [word ptr si + 14*4], 0
+		jne back_u
+		cmp [word ptr si + 14*4+2], 0
+		je open_u
+		back_u:
+		;pop si
+		jmp check
+		;;;;;;;;;;;;
+		open_u:
+		mov [byte ptr si + 1], 1
+		mov [byte ptr si + 14*4 + 3], 1
+		;pop si
+		
+		add cx, 14*4
+		push di
+		sub di, 320*20
+		mov dx, di
+		add dx, 20
+		mov ax, 0
+		up_del:
+			mov [es:di], ax
+			inc di
+			cmp di, dx
+		jne up_del
+		pop di
+		sub di, 320*20
+		jmp done
+	
+	down:
+		;;;;;checks that the wall that's going to be removed isn't on the left row
+		cmp cx, 14*4
+		ja good
+		jmp rand
+		good:
+		;;;;;;;;;;;;;;
+		;;;;;;;;;;;checks that the block that's going to be next does'nt have removed walls 
+		;push si
+		cmp [word ptr si - 14*4], 0
+		jne back_d
+		cmp [word ptr si -14*4+2], 0
+		je open_d
+		back_d:
+		;pop si
+		jmp check
+		;;;;;;;;;;;;;;;;;;
+		open_d:
+		mov [byte ptr si + 3], 1
+		mov [byte ptr si - 14*4 + 1], 1									
+		;pop si
+		
+		sub cx, 14*4
+		push di
+		mov dx, di
+		add dx, 20
+		mov ax, 0
+		down_del:
+			mov [es:di], ax
+			inc di
+			cmp di, dx
+		jne down_del
+		pop di
+		add di, 320*20
+	done:
+		;cmp cx, 8*14
+		;ja ok
+		;jmp rand
+		;mov ax, cx
+		;mov dl, 14*4
+		;div dl
+		;cmp ah, 13
+		;je ok
+		jmp rand
+	final_open:
+		mov [byte ptr si + 2], 1
+		mov [byte ptr si  + 4], 1
+		push di
+		add di, 20
+		mov dx, di
+		sub dx, 320*20
+		mov ax, 0
+		final_del:
+			mov [es:di], ax
+			sub di, 320
+			cmp di, dx
+		jne final_del
+		pop di
+		pop si
+	;ok:
+pop si
+pop dx
+pop cx
+pop ax
+pop di
+pop bp
+ret 2
+endp
+
 proc delay
 push ax
 push cx
@@ -53,106 +412,15 @@ time:
 	mov cx, 0
 	time2:
 		inc cx
-		cmp cx, 0ff0h
+		cmp cx, 0fffh
 		jne time2
-	cmp ax, 0fffh
+	cmp ax, 0100h
 	jne time
 pop cx
 pop ax
 ret
 endp
 
-
-proc line ;proc that places a random wall of the maze near a wall
-push bp
-mov bp, sp
-push ax
-push di
-push cx
-push dx
-push si
-	mov di, [bp+4]
-	mov si, di
-rand:
-	push es
-	mov ax, 40h
-	mov es, ax
-	mov ax, [es:6Ch]
-	
-	pop es
-	
-	and ax, 011b
-	mov dx, ax
-	mov ax,  2h
-	mov cx, 0	
-	mov di, si
-check:
-	cmp dx, 0
-	je left
-	cmp dx, 1
-	je right
-	cmp dx, 2
-	je up
-	cmp dx, 3
-	je down
-	
-	left:
-
-		sub di, 1
-		cmp [byte ptr es:di], 2
-		je rand
-		;mov ax, di
-		;div byte ptr 320
-		;cmp ah, 0
-		;je rand
-		jmp draw
-	
-	right:
-		add di, 1
-		cmp [byte ptr es:di], 2
-		je rand
-		;mov ax, di
-		;add ax, 2
-		;div byte ptr 320
-		;cmp ah, 0
-		;je rand
-		jmp draw
-		
-		
-	up:	
-		sub di, 320
-		cmp [byte ptr es:di], 2
-		je rand
-		;cmp di, 320
-		;jb rand
-		jmp draw
-		
-	down:
-		add di, 320
-		cmp [byte ptr es:di], 2
-		je rand
-		;cmp di, 200*320
-		;jbe draw
-		jmp rand
-	draw:
-		;cmp cx, 9
-		;jae done
-		mov ax,  2h
-		mov [es:di], ax
-		mov si, di
-		inc cx
-		cmp cx, 9
-		jne check
-		;done:
-	mov [bp+4], di
-pop si
-pop dx
-pop cx
-pop di
-pop ax
-pop bp
-ret 
-endp
 
 start:
 	mov ax, @data
@@ -164,16 +432,12 @@ mov es, ax
 mov ax, 13h
 int 10h
 call black
-mov di, 100*320 + 160
-mov cx, 0
-drawing:
-	push di
-	call line
-	;call delay
-	pop di
-	inc cx
-	cmp cx, 200
-	jne drawing
+mov si, offset mode
+push si
+call outline
+push si
+call generate
+
 ; --------------------------
 	
 exit:
