@@ -11,7 +11,7 @@ prop equ 2
 ; --------------------------
 ; Your variables here
 mode db height*wid*4 dup(0) ;2d array that saves the mode of the walls
-depth_rectangles dw 0, 0, 319, 0, 0, 199, 319, 199, 80, 50, 240, 50, 80, 150, 240, 150, 120, 75, 200, 75, 120, 125, 200, 125, 140, 88, 180, 88, 140, 112, 180, 112, 150, 94, 170, 94, 150, 106, 170, 106 ;araay that saves the locations of the corners of the rectangles
+depth_rectangles dw 0, 0, 319, 199, 0-320, 319+320,  80, 50, 240, 150, 80 - (240-80), 240+(240-80),  120, 75, 200, 125, 120-(200-120), 200+(200-120),  140, 88, 180, 112, 140-(180-140), 180+(180-140),  150, 94, 170, 106, 150-(170-150), 170+(170-150);araay that saves the locations of the corners of the rectangles and the x coordinates of the rectangles in both sides of them
 orientation dw 0-4, wid*4, 4, 0-wid*4
 view db 0
 ; --------------------------
@@ -32,14 +32,39 @@ pop di
 ret
 endp
 
+proc random ;proc that calculates pseudo random numbers (without waiting)
+push bp
+mov bp, sp
+push ax
+push cx
+	mov ax, [bp+4]
+	mov cx, ax
+	and cx, 1
+	shl cx, 2
+	xor ax, cx
+	mov cx, ax
+	and cx, 100b
+	shl cx, 1
+	xor ax, cx
+	mov cx, ax
+	and cx, 1000b
+	shl cx, 2
+	xor ax, cx
+	and ax, 100000b
+	shl ax, 10
+	shr [bp+4], 1
+	or [bp+4], ax
+pop cx
+pop ax
+pop bp
+ret
+endp
 
 proc draw_char ;proc that gets the location of the square that the character is on and draws the character in that location on the screen (used in 2d view)
 push bp
 mov bp, sp
 push di
 push ax
-push bx
-	mov bx, [bp+6]
 	mov di, [bp+4]
 	sub di, 320*10
 	add di, 10
@@ -53,40 +78,10 @@ push bx
 	mov [es:di - 320], al
 	mov [es:di - 320 + 1], al
 	mov [es:di - 320 - 1], al
-	cmp bx, 0
-	je orie_left
-	cmp bx, 1
-	je orie_up
-	cmp bx, 2
-	je orie_right
-	mov [es:di + 320], al
-	mov [es:di + 320*2], al
-	mov [es:di + 320*3], al
-	mov [es:di + 320*4], al
-	jmp orie_drawn
-	orie_left:
-	mov [es:di - 1], al
-	mov [es:di - 2], al
-	mov [es:di - 3], al
-	mov [es:di - 4], al
-	jmp orie_drawn
-	orie_up:
-	mov [es:di - 320], al
-	mov [es:di - 320*2], al
-	mov [es:di - 320*3], al
-	mov [es:di - 320*4], al
-	jmp orie_drawn
-	orie_right:
-	mov [es:di + 1], al
-	mov [es:di + 2], al
-	mov [es:di + 3], al
-	mov [es:di + 4], al
-	orie_drawn:
-pop bx
 pop ax
 pop di
 pop bp
-ret 4
+ret 2
 endp
 
 proc outline ;proc that draws the outlines of the maze
@@ -150,15 +145,15 @@ push ax
 	add di, ax
 	push 0fh
 	push [di]
-	push [di - 8*2]
+	push [di - 6*2]
 	push [di+2]
 	push [di+2]
 	call draw_line
 	push 0fh
-	push [di+8]
-	push [di - 8*2+8]
-	push [di+10]
-	push [di+10]
+	push [di+4]
+	push [di - 6*2+4]
+	push [di+6]
+	push [di+6]
 	call draw_line
 pop ax
 pop di
@@ -192,8 +187,8 @@ push di
 	push dx
 	call draw_rect
 	check_barrier:
-	add dx, 8*2	
-	mov ax, 0-1
+	add dx, 6*2	
+	mov ax, 
 	push di
 	push si
 	check_sides:
@@ -229,28 +224,36 @@ push di
 	
 	cmp [byte ptr si], 1
 	je side_front_open
+	push ax
+	sub ax, [bx]
 	push 2
-	push [bx]
+	push ax
 	push [bx+2]
-	push [bx - 8*2]
+	push [bx - 6*2]
 	push [bx+2]
-	push [bx+8]
-	push [bx+10]
-	push [bx - 8*2+8]
-	push [bx+10]
+	push ax
+	push [bx+6]
+	push [bx - 6*2]
+	push [bx+6]
 	call fill
 	
+	pop ax
+	
 	;corrects the outline
+	push ax
+	sub ax, [bx - 6*2]
 	push 0fh
-	push [bx - 8*2]
-	push [bx - 8*2]
+	push ax
+	push ax
 	push [bx+2]
-	push [bx+10]
+	push [bx+6]
 	call draw_line
+	
+	pop ax
 	jmp side_front_closed
 	
 	side_front_open:
-	cmp dx, 8*2*4
+	cmp dx, 6*2*4
 	jne continue_checking_side_front
 	jmp side_front_closed
 	continue_checking_side_front:
@@ -258,92 +261,52 @@ push di
 	
 	push si
 	push dx
-		push bx
-		push ax
-		inc ax
-		shl ax, 1
-		sub bx, ax
-		push [bx + 8*2]
-		push [bx + 8*2 + 4]
-		call calculate_length
-		pop di
-		
-		push [bx]
-		push [bx + 4]
-		call calculate_length
-		pop dx
-		
-		push [bx + 8*2*2]
-		push [bx + 8*2*2 + 4]
-		call calculate_length
-		pop cx
-		
-		pop ax
-		pop bx
-		cmp ax, 0-1 ;if the side that's being checked is left
-		je left_wall_calculate ;calculates the x coordinate of the side front forward
-		add di, [bx + 8*2]
-		add dx, [bx]
-		add cx, [bx + 8*2*2]
-		jmp continue_checking
-		left_wall_calculate:
-		push ax
-		push dx
-		mov dl, -1
-		sub di, [bx + 8*2]
-		mov ax, di 
-		imul dl
-		pop dx
-		
-		mov di, ax 
-		sub dx, [bx]
-		mov ax, dx
-		mov dl, -1
-		imul dl
-		mov dx, ax
-		sub cx, [bx + 8*2*2]
-		mov ax, cx
-		mov cl, -1
-		imul cl
-		mov cx, 0
-		mov cl, al
-		pop ax
 		continue_checking:
 		add si, [bp+4]
 		cmp [byte ptr si], 1
 		jne side_front_forward_closed
-		sub bx, 8*2*3
+		sub bx, 6*2*3
 		cmp bx, [bp+8];if the depth is 3 or 4
 		jna side_front_forward_open
-		add bx, 8*2*3
+		add bx, 6*2*3
 		jmp continue_checking_side
 		side_front_forward_closed:
+		push ax
+		mov di, ax
+		sub ax, [bx+8]
+		sub di, [bx]
 		push 2
+		push ax
+		push [bx + 6*2 + 2]
 		push di
-		push [bx + 8*2 + 2]
-		push [bx]
-		push [bx + 8*2 + 2]
+		push [bx + 6*2 + 2]
+		push ax
+		push [bx + 6*2 + 6]
 		push di
-		push [bx + 8*2 + 10]
-		push [bx]
-		push [bx + 8*2 + 10]
-		call fill		
+		push [bx + 6*2 + 6]
+		call fill	
+
+		pop ax
 		jmp continue_checking_side
 		side_front_forward_open:
-		add bx, 8*2*3
+		add bx, 6*2*3
 		;draws the diagonals of the side front forward forawrd
+		push ax
+		mov di, ax
+		sub ax, [bx+8]
+		sub di, [bx
 		push 0fh
-		push di
+		push ax
 		push cx
-		push [bx + 8*2 + 2]
-		push [bx + 8*2*2 + 2]
+		push [bx + 6*2 + 2]
+		push [bx + 6*2*2 + 2]
 		call draw_line_check
 		
 		push 0fh
 		push di
 		push cx
-		push [bx + 8*2 + 10]
-		push [bx + 8*2*2 + 10]
+		push [bx + 6*2 + 6]
+		push [bx + 6*2*2 + 6]
 		call draw_line_check
 		
 	continue_checking_side:
@@ -351,21 +314,21 @@ push di
 		push 0fh
 		push di
 		push [bx]
-		push [bx + 8*2 + 2]
-		push [bx + 8*2 + 2]
+		push [bx + 6*2 + 2]
+		push [bx + 6*2 + 2]
 		call draw_line
 		push 0fh
 		push di
 		push [bx]
-		push [bx + 8*2 + 10]
-		push [bx + 8*2 + 10]
+		push [bx + 6*2 + 6]
+		push [bx + 6*2 + 6]
 		call draw_line
 		
 		push 0fh
 		push di
 		push di
-		push [bx + 8*2 + 2]
-		push [bx + 8*2 + 10]
+		push [bx + 6*2 + 2]
+		push [bx + 6*2 + 6]
 		call draw_line
 		
 		;draws the diagonals of the side front forward
@@ -373,14 +336,14 @@ push di
 		push dx
 		push di
 		push [bx+2]
-		push [bx + 8*2 + 2]
+		push [bx + 6*2 + 2]
 		call draw_line_check
 		
 		push 0fh
 		push dx
 		push di
-		push [bx+10]
-		push [bx + 8*2 + 10]
+		push [bx+6]
+		push [bx + 6*2 + 6]
 		call draw_line_check
 	pop dx
 	pop si
@@ -397,22 +360,22 @@ push di
 	side_closed:
 	
 	push 2 ;the color
-	push [bx] ;the second x coordinate of the first line
+	push [bx] ;the second x coordinate of the second line
 	push [bx + 2] ;the second y coordinate of the second line
-	push [bx - 8*2] ;the second x coordinate of the first line
-	push [bx - 8*2 + 2] ;the second y coordinate of the first line
-	push [bx + 8] ;the first x coordinate of the second line
-	push [bx + 10] ;the first y coordinate of the second line
-	push [bx - 8*2 + 8] ;the first x coordinate of the first line
-	push [bx - 8*2 + 10] ;the first y coordinate of the first line
+	push [bx - 6*2] ;the second x coordinate of the first line
+	push [bx - 6*2 ] ;the second y coordinate of the first line
+	push [bx + 2] ;the first x coordinate of the second line
+	push [bx + 6] ;the first y coordinate of the second line
+	push [bx - 6*2] ;the first x coordinate of the first line
+	push [bx - 6*2 + 6] ;the first y coordinate of the first line
 	call fill
 	
 	;corrects the outline
 	push 0fh
-	push [bx - 8*2]
-	push [bx - 8*2 + 8]
-	push [bx - 8*2 + 2]
-	push [bx - 8*2 + 10]
+	push [bx - 6*2]
+	push [bx - 6*2 + 4]
+	push [bx - 6*2 + 2]
+	push [bx - 6*2 + 6]
 	call draw_line
 	
 	
@@ -420,9 +383,9 @@ push di
 	checked:
 	mov bx, [bp+8]
 	pop si
-	cmp ax, 1
+	cmp ax, -319
 	je all_sides_checked
-	mov ax, 1
+	mov ax, -319
 	jmp check_sides
 	all_sides_checked:
 	pop si
@@ -438,30 +401,30 @@ push di
 	add bx, dx
 	push 0fh
 	push [bx]
-	push [bx - 8*2]
+	push [bx - 6*2]
 	push [bx + 2]
-	push [bx - 8*2 + 2]
+	push [bx - 6*2 + 2]
 	call draw_line
 	
 	push 0fh
-	push [bx - 8*2 + 4]
+	push [bx - 6*2 + 4]
 	push [bx + 4]
-	push [bx - 8*2 + 6]
+	push [bx - 6*2 + 6]
 	push [bx + 6]
 	call draw_line
 	
 	push 0fh
-	push [bx + 8]
-	push [bx - 8*2 + 8]
-	push [bx + 10]
-	push [bx - 8*2 + 10]
+	push [bx + 4]
+	push [bx - 6*2 + 4]
+	push [bx + 6]
+	push [bx - 6*2 + 6]
 	call draw_line
 	
 	push 0fh
-	push [bx - 8*2 + 12]
+	push [bx - 6*2 + 4]
 	push [bx + 12]
-	push [bx - 8*2 + 14]
-	push [bx + 14]
+	push [bx - 6*2 + 6]
+	push [bx + 6]
 	call draw_line
 	
 	
@@ -472,7 +435,7 @@ push di
 	je closed
 	add si, [bp+4]
 	mov di, [bp+10]
-	cmp dx, 8*2*4
+	cmp dx, 6*2*4
 	je finished_drawing
 	jmp check_barrier
 	closed:
@@ -481,11 +444,11 @@ push di
 	push [bx]
 	push [bx+2]
 	push [bx+4]
+	push [bx+2]
+	push [bx]
 	push [bx+6]
-	push [bx+8]
-	push [bx+10]
-	push [bx+12]
-	push [bx+14]
+	push [bx+4]
+	push [bx+6]
 	call fill
 	sub bx, dx
 	push bx
@@ -555,7 +518,6 @@ push ax
 	d_not_open:
 	cmp cx, [bp+4]
 	jne dont_draw_char
-	push [bp+8]
 	push di
 	call draw_char
 	dont_draw_char:
@@ -579,7 +541,7 @@ pop di
 pop si
 pop cx
 pop bp
-ret 6
+ret 4
 endp
 
 proc fill ;proc that gets the x and y coordinates of 4 corners and a color and fills that shape with the color
@@ -938,28 +900,28 @@ push dx
 	push 0fh ;the color
 	push [si + 4] ;second x coordinate
 	push [si] ;first x coordinate
-	push [si + 6] ;second y coordinate
+	push [si + 2] ;second y coordinate
 	push [si + 2] ;first y coordinate
 	call draw_line
 	
 	push 0fh
-	push [si + 12]
+	push [si]
+	push [si]
+	push [si + 6]
+	push [si + 2]
+	call draw_line
+	
+	push 0fh
 	push [si + 4]
-	push [si + 14]
+	push [si]
+	push [si + 6]
 	push [si + 6]
 	call draw_line
 	
 	push 0fh
-	push [si + 12]
-	push [si + 8]
-	push [si + 14]
-	push [si + 10]
-	call draw_line
-	
-	push 0fh
-	push [si + 8]
-	push [si]
-	push [si + 10]
+	push [si + 4]
+	push [si + 4]
+	push [si + 6]
 	push [si + 2]
 	call draw_line
 	
@@ -1291,7 +1253,6 @@ pop ax
 ret
 endp
 
-
 start:
 	mov ax, @data
 	mov ds, ax
@@ -1377,7 +1338,6 @@ call black
 mov si, offset mode
 cmp [byte ptr offset view], 1
 jne present_3d
-push bx
 push si
 push cx
 call draw_2d
@@ -1391,6 +1351,7 @@ push si ;the location of the maze
 push cx ;the location of the character
 call draw_3d
 jmp wait_for_data
+
 ; --------------------------
 	
 exit:
