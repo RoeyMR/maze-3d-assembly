@@ -10,7 +10,8 @@ coord equ 10
 prop equ 2
 ; --------------------------
 ; Your variables here
-mode db height*wid*4 dup(0) ;2d array that saves the mode of the walls
+mode db height*wid*4 dup(0) ;2d array that saves the mode of the walls (open/closed)
+colors dw height*wid*4 dup(0) ;2d array that saves the color of each wall
 depth_rectangles dw 0, 0, 319, 0, 0, 199, 319, 199, 0-320, ?, 319+320,  80, 50, 240, 50, 80, 150, 240, 150, 80 - (240-80), ?, 240+(240-80),  120, 75, 200, 75, 120, 125, 200, 125, 120-(200-120), ?, 200+(200-120),  140, 88, 180, 88, 140, 112, 180, 112, 140-(180-140), ?, 180+(180-140),   150, 94, 170, 94, 150, 106, 170, 106, 150-(170-150), ?, 170+(170-150) ;araay that saves the locations of the corners of the rectangles
 orientation dw 0-4, wid*4, 4, 0-wid*4
 seed dw ? ;the seed for the LFSR
@@ -265,7 +266,12 @@ push di
 	
 	cmp [byte ptr si], 1
 	je side_front_open
-	push 2
+	push di
+	mov di, si
+	shl di, 1
+	add di, [bp+14]
+	
+	push [di]
 	push [bx]
 	push [bx+2]
 	push [bx - 11*2]
@@ -275,6 +281,8 @@ push di
 	push [bx - 11*2+8]
 	push [bx+10]
 	call fill
+	
+	pop di
 	
 	;corrects the outline
 	push 0fh
@@ -304,7 +312,12 @@ push di
 		add bx, 11*2*3
 		jmp continue_checking_side
 		side_front_forward_closed:
-		push 2
+		push di
+		mov di, si
+		shl di, 1
+		add di, [bp+14]
+		
+		push [di]
 		push [bx + 11*2 + 16]
 		push [bx + 11*2 + 2]
 		push [bx]
@@ -313,7 +326,9 @@ push di
 		push [bx + 11*2 + 10]
 		push [bx]
 		push [bx + 11*2 + 10]
-		call fill		
+		call fill	
+
+		pop di
 		jmp continue_checking_side
 		side_front_forward_open:
 		add bx, 11*2*3
@@ -324,9 +339,14 @@ push di
 				add si, [bp+4]
 				cmp [byte ptr si], 1
 				je side_front_forward_forward_side_open
+				push di
+				mov di, si
+				shl di, 1
+				add di, [bp+14]
+				
 				push [bx + 11*2 + 16]
 				push [bx + 11*2*2 + 16]
-				push 2
+				push [di]
 				push [bx + 11*2 + 16]
 				push [bx + 11*2 + 2]
 				push [bx + 11*2*2 + 16]
@@ -336,6 +356,8 @@ push di
 				push [bx + 11*2*2 + 16]
 				push [bx + 11*2*2 + 10]
 				call fill_check
+				
+				pop di
 				side_front_forward_forward_side_open:
 			pop si
 
@@ -365,9 +387,14 @@ push di
 				add si, ax
 				cmp [byte ptr si], 1
 				je side_front_forward_side_open
+				push di
+				mov di, si
+				shl di, 1
+				add di, [bp+14]
+				
 				push [bx - 11*2]
 				push [bx + 11*2 + 16]
-				push 2
+				push [di]
 				push [bx + 16]
 				push [bx + 2]
 				push [bx + 11*2 + 16]
@@ -378,6 +405,7 @@ push di
 				push [bx + 11*2 + 10]
 				call fill_check
 				
+				pop di
 				;;;;corrects the outline
 				push 0fh
 				push [bx - 11*2]
@@ -441,7 +469,13 @@ push di
 	jmp checked
 	side_closed:
 	
-	push 2 ;the color
+	push di
+	mov di, si
+	shl di, 1
+	add di, [bp+14]
+	
+	
+	push [di] ;the color
 	push [bx] ;the second x coordinate of the first line
 	push [bx + 2] ;the second y coordinate of the second line
 	push [bx - 11*2] ;the second x coordinate of the first line
@@ -452,6 +486,7 @@ push di
 	push [bx - 11*2 + 10] ;the first y coordinate of the first line
 	call fill
 	
+	pop di
 	;corrects the outline
 	push 0fh
 	push [bx - 11*2]
@@ -521,8 +556,13 @@ push di
 	je finished_drawing
 	jmp check_barrier
 	closed:
+	push di
+	mov di, si
+	shl di, 1
+	add di, [bp+14]
+	
 	add bx, dx
-	push 2
+	push [di]
 	push [bx]
 	push [bx+2]
 	push [bx+4]
@@ -532,6 +572,8 @@ push di
 	push [bx+12]
 	push [bx+14]
 	call fill
+	
+	pop di
 	sub bx, dx
 	push bx
 	push dx
@@ -546,7 +588,7 @@ pop dx
 pop cx
 pop si
 pop bp
-ret 10
+ret 12
 endp
 
 proc draw_2d ;proc that gets the location of the character and the location of the array of the maze and draws a 2d presentation of the maze
@@ -1467,6 +1509,77 @@ pop bp
 ret 4
 endp
 
+proc set_colors
+push bp
+mov bp, sp
+push bx
+push di
+push ax
+push si
+push cx
+push dx
+	mov dl, wid*4
+	mov si, [bp+8] ;the orientation
+	mov bx, [bp+6] ;the location of the array of the colors of the walls
+	mov di, [bp+4] ;the location of the seed
+	add [word ptr bp+6], height*wid*4*2
+	mov cl, wid*4
+	set_wall_color:
+	;cmp [word ptr bx], 0
+	;jne has_color
+	push [di]
+	call random
+	pop [di]
+	mov dx, [di]
+	and dx, 1111b
+	cmp dx, 0fh
+	je set_wall_color
+	cmp dx, 0
+	je set_wall_color
+	mov [bx], dx
+	
+	;;;sets the color of the wall from the other side
+	;push si
+	;push bx
+	;
+	;mov ax, bx
+	;div cl
+	;cmp al, 0
+	;jb out_of_maze
+	;cmp al, height
+	;ja out_of_maze
+	;mov al, ah
+	;xor ah, ah
+	;add si, ax
+	;add bx, [si]
+	;cmp ax, 2
+	;jb left_or_up
+	;mov ax, 4
+	;left_or_up:
+	;mov ax, -4
+	;sub bx, ax
+	;mov [bx], dx
+	;
+	;out_of_maze:
+	;pop bx
+	;pop si
+	;has_color:
+	;
+	add bx, 2
+	cmp bx, [bp+6]
+	jne set_wall_color
+pop dx
+pop cx
+pop si
+pop ax
+pop di
+pop bx
+pop bp
+ret 6
+endp
+	
+	
+
 proc delay
 push ax
 push cx
@@ -1484,6 +1597,7 @@ pop cx
 pop ax
 ret
 endp
+
 
 start:
 	mov ax, @data
@@ -1507,11 +1621,17 @@ mov dl, ah
 mov ah, 0
 int 16h
 cmp dl, 20h
-je right_pressed
+jne right_not_pressed
+jmp right_pressed
+right_not_pressed:
 cmp dl, 1eh
-je left_pressed
+jne left_not_pressed
+jmp left_pressed
+left_not_pressed:
 cmp dl, 11h
-je forward
+jne not_forward
+jmp forward
+not_forward:
 cmp dl, 1fh
 jne continue_checking_data
 jmp backward
@@ -1537,6 +1657,11 @@ call reset_maze
 push offset seed
 push offset mode
 call generate
+
+push offset orientation
+push offset colors
+push offset seed
+call set_colors
 mov cx, 0
 mov bx, 1
 jmp present
@@ -1574,11 +1699,12 @@ jmp present
 
 backward:
 mov si, offset mode
-add si, cx
-shl bx, 1
-sub si, [offset orientation + bx]
-shr bx, 1
+push bx
+add bx, 2
+and bx, 11b
 add si, bx
+add si, cx
+pop bx
 
 cmp [byte ptr si], 0
 jne can_move_backward
@@ -1598,6 +1724,7 @@ push cx
 call draw_2d
 jmp wait_for_data
 present_3d:
+push offset colors
 mov dx, offset depth_rectangles
 push bx
 push offset orientation ;the orientation
@@ -1606,6 +1733,7 @@ push si ;the location of the maze
 push cx ;the location of the character
 call draw_3d
 jmp wait_for_data
+
 ; --------------------------
 	
 exit:
