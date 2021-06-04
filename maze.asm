@@ -3,21 +3,77 @@ MODEL small
 STACK 100h
 DATASEG
 
-wid equ 14 ; width - from 1 to 14
-height equ 8 ; height - from 1 to 8
+wid equ 4 ; width - from 1 to 14
+height equ 4 ; height - from 1 to 8
 
 coord equ 10
 prop equ 2
 ; --------------------------
 ; Your variables here
+
 mode db height*wid*4 dup(0) ;2d array that saves the mode of the walls (open/closed)
 colors dw height*wid*4 dup(0) ;2d array that saves the color of each wall
+blocks db height*wid dup (0)
 depth_rectangles dw 0, 0, 319, 0, 0, 199, 319, 199, 0-320, ?, 319+320,  80, 50, 240, 50, 80, 150, 240, 150, 80 - (240-80), ?, 240+(240-80),  120, 75, 200, 75, 120, 125, 200, 125, 120-(200-120), ?, 200+(200-120),  140, 88, 180, 88, 140, 112, 180, 112, 140-(180-140), ?, 180+(180-140),   150, 94, 170, 94, 150, 106, 170, 106, 150-(170-150), ?, 170+(170-150) ;araay that saves the locations of the corners of the rectangles
 orientation dw 0-4, wid*4, 4, 0-wid*4
 seed dw ? ;the seed for the LFSR
 view db 0
+char dd ? ;the last location and orientation of the character (so I can delete it after it moves)
+coins_amount db 0 ;the amount of coin blocks
+
+
+
+opening_screen  db '                                                                                '
+				db '                                          ___________________________________   '
+				db '                                          | _____ |   | ___ | ___ ___ | |   | | '
+				db '                                          | |   | |_| |__ | |_| __|____ | | | | '
+				db '                                          | | | |_________|__ |______ |___|_| | '
+				db '     ;;;;;;;;;     ;;    ;;     ;;;;;;;;  | |_|   | _______ |______ |   | ____| '
+				db '     ;;;;;;;;;     ;;    ;;     ;;        | ___ | |____ | |______ | |_| |____ | '
+				db '        ;;         ;;;;;;;;     ;;;;;;;;  |___|_|____ | |   ___ | |________ | | '
+				db '        ;;         ;;;;;;;;     ;;;;;;;;  |   ________| | |__ | |______ | | | | '
+				db '        ;;         ;;    ;;     ;;;       | | | ________| | __|____ | | | __| | '
+				db '        ;;         ;;    ;;     ;;;;;;;;  |_| |__ |   | __|__ | ____| | |_| __| '
+				db '                                          |   ____| | |____ | |__ |   |__ |__ | '
+				db '                                          | |_______|_______|___|___|___|_____| '
+				db '                                                                                '
+				db '    ;;;    ;;;       ;;;;;;       ;;;;;;;;;;     ;;;;;;;;                       '
+				db '    ;;;;; ;;;;      ;;    ;;             ;;;     ;;            Press Enter      '
+				db '    ;; ;;;; ;;     ;;;;;;;;;;         ;;;;       ;;;;;;;;        To Start       '
+				db '    ;;      ;;     ;;      ;;      ;;;;          ;;;;;;;;                       '
+				db '    ;;      ;;     ;;      ;;     ;;             ;;;                            '
+				db '    ;;      ;;     ;;      ;;     ;;;;;;;;;;     ;;;;;;;;      Press i For      '
+				db '                                                               Instructions     '
+				db '  Made by Roey Moses Rivlin                                                     '
+				db '                              Press c to increase the amount of coin blocks |0| $'
+	  
+;settings  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '       Press c to increase coin blocks  |0|                           ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+;	  db '                                                                      ',13,10
+
+
 ; --------------------------
 CODESEG
+
 
 proc black
 push di
@@ -76,11 +132,11 @@ mov bp, sp
 push di
 push ax
 push bx
+	mov ax, [bp+8] ;the color of the character (red - to draw it and black - to delete it)
 	mov bx, [bp+6]
 	mov di, [bp+4]
 	sub di, 320*10
 	add di, 10
-	mov al, 4
 	mov [es:di], al
 	mov [es: di - 1], al
 	mov [es: di + 1], al
@@ -123,7 +179,7 @@ pop bx
 pop ax
 pop di
 pop bp
-ret 4
+ret 6
 endp
 
 proc outline ;proc that draws the outlines of the maze
@@ -308,7 +364,7 @@ push di
 		jne side_front_forward_closed
 		sub bx, 11*2*3
 		cmp bx, [bp+8];if the depth is 3 or 4
-		jna side_front_forward_open
+		jb side_front_forward_open
 		add bx, 11*2*3
 		jmp continue_checking_side
 		side_front_forward_closed:
@@ -335,8 +391,12 @@ push di
 		
 		;;;checks the side front forward forward side mode
 			push si
-				add si, ax
+			push ax
+				add ax, [bp+12]
+				and ax, 11b
+				sub si, [bp+12]
 				add si, [bp+4]
+				add si, ax
 				cmp [byte ptr si], 1
 				je side_front_forward_forward_side_open
 				push di
@@ -359,6 +419,7 @@ push di
 				
 				pop di
 				side_front_forward_forward_side_open:
+			pop ax
 			pop si
 
 		;draws the diagonals of the side front forward forawrd
@@ -384,6 +445,10 @@ push di
 			
 			;;;checks the side front forward side mode
 			push si
+			push ax
+				add ax, [bp+12]
+				and ax, 11b
+				sub si, [bp+12]
 				add si, ax
 				cmp [byte ptr si], 1
 				je side_front_forward_side_open
@@ -414,6 +479,7 @@ push di
 				push [bx + 10]
 				call draw_line
 				side_front_forward_side_open:
+			pop ax
 			pop si
 			
 		;draws the outline of the side front forward
@@ -476,7 +542,7 @@ push di
 	
 	
 	push [di] ;the color
-	push [bx] ;the second x coordinate of the first line
+	push [bx] ;the second x coordinate of the second line
 	push [bx + 2] ;the second y coordinate of the second line
 	push [bx - 11*2] ;the second x coordinate of the first line
 	push [bx - 11*2 + 2] ;the second y coordinate of the first line
@@ -508,14 +574,36 @@ push di
 	pop si
 	pop di
 	
+	
 	push bx
 	push dx
-	call draw_rect
+	call draw_rect ;draws the front
 	
 	;draws the diagonals
 	
 	push bx
 	add bx, dx
+	
+		push si
+		shr si, 2
+		add si, [bp+16]
+		cmp [byte ptr si], 0
+		je not_coin_block
+		
+		;;fills the floor accoording to the block that is there
+		push 0eh
+		push [bx + 8] 
+		push [bx + 10] 
+		push [bx + 12] 
+		push [bx + 14] 
+		push [bx - 11*2 + 8] 
+		push [bx - 11*2 + 10] 
+		push [bx - 11*2 + 12] 
+		push [bx - 11*2 + 14] 
+		call fill
+	not_coin_block:
+	pop si
+	
 	push 0fh
 	push [bx]
 	push [bx - 11*2]
@@ -588,7 +676,7 @@ pop dx
 pop cx
 pop si
 pop bp
-ret 12
+ret 14
 endp
 
 proc draw_2d ;proc that gets the location of the character and the location of the array of the maze and draws a 2d presentation of the maze
@@ -599,7 +687,7 @@ push si
 push di
 push dx
 push ax
-	mov si, [bp+6]
+	mov si, [bp+4]
 	push si
 	call outline
 	mov di, 320*(200-20) + 20
@@ -640,12 +728,7 @@ push ax
 		pop di
 	
 	d_not_open:
-	cmp cx, [bp+4]
-	jne dont_draw_char
-	push [bp+8]
-	push di
-	call draw_char
-	dont_draw_char:
+	
 	add cx, 4
 	mov dl, wid*4
 	mov ax, cx
@@ -666,7 +749,116 @@ pop di
 pop si
 pop cx
 pop bp
-ret 6
+ret 2
+endp
+
+proc apply_changes
+push bp
+mov bp, sp
+push di
+push dx
+push cx
+push si
+push ax
+	
+	mov si, [bp+4]
+	mov di, 200 - 20
+	mov dx, 20
+	mov cx, 0
+
+	check_changes:
+		
+	;;;fills the block with whatever there is there
+	
+	push di
+	push dx
+	
+	sub di, 5
+	add dx, 5 ;makes it so the coin blocks will be in the middle of the block
+	
+	;draws the coin blocks on the 2d screen
+	push [si]
+	push dx
+	push di
+		add dx, 10
+	push dx
+	push di
+		sub dx, 10
+		sub di, 10
+	push dx
+	push di
+		add dx, 10
+	push dx
+	push di
+	call fill
+	
+	
+	pop dx
+	pop di
+	
+	push cx
+	
+	shl cx, 2
+	cmp cx, [bp+10] ;the last location of the character
+	jne dont_delete_char
+	push dx
+		push di
+		push dx
+		call convert
+		pop dx
+		
+		push 0
+		push [bp+12] ;the last orientation of the character
+		push dx
+		call draw_char
+		
+	pop dx
+	
+	dont_delete_char:
+	cmp cx, [bp+6] ;the location of the character
+	jne dont_draw_char
+	push dx
+		push di
+		push dx
+		call convert
+		pop dx
+		
+		push 4
+		push [bp+8] ;the orientation
+		push dx
+		call draw_char
+			
+	pop dx
+	
+	dont_draw_char:
+	pop cx
+	inc cx
+	inc si
+	cmp cx, height*wid
+	je finished_checking
+	add dx, 20
+	
+	push dx
+	mov dl, wid
+	mov ax, cx
+	div dl
+	pop dx
+	
+	cmp ah, 0
+	je move_to_next_line
+	jmp check_changes
+	move_to_next_line:
+	mov dx, 20
+	sub di, 20
+	jmp check_changes
+	finished_checking:
+pop ax
+pop si
+pop cx
+pop dx
+pop di
+pop bp
+ret 10
 endp
 
 proc fill_check
@@ -1509,6 +1701,27 @@ pop bp
 ret 4
 endp
 
+proc draw_screen
+push bp
+mov bp, sp
+push ax
+push dx
+;push es
+	mov dx, [bp+4]
+	mov ah, 9h
+	int 21h
+	mov ah, 2 ; new line
+	mov dl, 10
+	int 21h
+	mov dl, 13
+	int 21h
+;pop es
+pop dx
+pop ax
+pop bp
+ret 2
+endp
+	
 proc set_colors
 push bp
 mov bp, sp
@@ -1537,34 +1750,6 @@ push dx
 	cmp dx, 0
 	je set_wall_color
 	mov [bx], dx
-	
-	;;;sets the color of the wall from the other side
-	;push si
-	;push bx
-	;
-	;mov ax, bx
-	;div cl
-	;cmp al, 0
-	;jb out_of_maze
-	;cmp al, height
-	;ja out_of_maze
-	;mov al, ah
-	;xor ah, ah
-	;add si, ax
-	;add bx, [si]
-	;cmp ax, 2
-	;jb left_or_up
-	;mov ax, 4
-	;left_or_up:
-	;mov ax, -4
-	;sub bx, ax
-	;mov [bx], dx
-	;
-	;out_of_maze:
-	;pop bx
-	;pop si
-	;has_color:
-	;
 	add bx, 2
 	cmp bx, [bp+6]
 	jne set_wall_color
@@ -1577,8 +1762,65 @@ pop bx
 pop bp
 ret 6
 endp
+
+proc reset_coin_blocks ;proc that resets the array of the blocks
+push bp
+mov bp, sp
+push si
+	mov si, [bp+4]
+	add [word ptr bp+4], height*wid
 	
+	reset_coins:
+	mov [byte ptr si], 0
+	inc si
+	cmp si, [bp+4]
+	jne reset_coins
+pop si
+pop bp
+ret 2
+endp
 	
+proc create_coin_blocks ;proc that creates the coin blocks by the given amount in random blocks in the maze
+push bp
+mov bp, sp
+push cx
+push bx
+push si
+
+	mov si, [bp+6] ;the seed
+	mov cx, [bp+4] ;the amount of coins
+	xor ch, ch ;deletes the other byte (which is not the amount of the coin blocks)
+	create_coin_block:
+cmp cx, 0
+jbe finished_generating
+too_large:
+push [si]
+call random
+pop [si]
+mov bx, [si]
+xor bh, bh
+cmp bx, height*wid
+jae too_large
+cmp bx, 0
+je too_large ;if the coin block is on the character
+push bx
+add bx, [bp+8]
+cmp [byte ptr bx], 0eh
+jne set_coin
+pop bx
+jmp too_large ;if the coin is on another coin 
+set_coin:
+mov [byte ptr bx], 0eh ;sets the random block to a coin block
+pop bx
+dec cx
+jmp create_coin_block
+finished_generating:
+pop si
+pop bx
+pop cx
+pop bp
+ret 6
+endp
 
 proc delay
 push ax
@@ -1598,12 +1840,41 @@ pop ax
 ret
 endp
 
-
 start:
 	mov ax, @data
 	mov ds, ax
 ; --------------------------
 ; Your code here
+mov ax, 0b800h
+mov es, ax
+push offset opening_screen
+call draw_screen
+wait_for_key:
+call delay
+mov ah, 1
+int 16h
+jz wait_for_key
+mov dl, ah
+mov ah, 0
+int 16h
+cmp dl, 28 ;if enter was pressed
+je start_the_game
+cmp dl, 46 ;if c was pressed
+jne wait_for_key
+cmp [byte ptr offset coins_amount], 9
+jne not_max_coins
+mov [byte ptr offset coins_amount], -1
+not_max_coins:
+inc [byte ptr offset coins_amount]
+mov al, [offset coins_amount]
+add al, 30h
+mov [offset opening_screen + 23*80 - 3], al
+push offset opening_screen
+call draw_screen
+jmp wait_for_key
+
+start_the_game:
+
 mov ax, 0a000h
 mov es, ax
 mov ax, 13h
@@ -1616,7 +1887,7 @@ wait_for_data:
 call delay
 mov ah, 1
 int 16h
-je wait_for_data
+jz wait_for_data
 mov dl, ah
 mov ah, 0
 int 16h
@@ -1637,7 +1908,9 @@ jne continue_checking_data
 jmp backward
 continue_checking_data:
 cmp dl, 10h
-je change_view
+jne dont_change_view
+jmp change_view
+dont_change_view:
 cmp dl, 34d
 jne wait_for_data
 generate_maze:
@@ -1652,18 +1925,45 @@ je generate_seed_again
 mov [offset seed], ax
 pop ax
 pop es
+
+;resets the array of blocks (the coin blocks)
+push offset blocks
+call reset_coin_blocks
+
+;resets the maze
 push offset mode
 call reset_maze
+
+;generates the maze
 push offset seed
 push offset mode
 call generate
 
+;sets the colors of the walls
 push offset orientation
 push offset colors
 push offset seed
 call set_colors
+
+;sets the coin blocks
+push offset blocks
+push offset seed
+push [offset coins_amount]
+call create_coin_blocks
+
+mov [word ptr char], 0
+
 mov cx, 0
 mov bx, 1
+
+
+cmp [byte ptr view], 1
+je present_2d
+jmp present
+present_2d:
+call black
+push offset mode
+call draw_2d
 jmp present
 
 change_view:
@@ -1672,6 +1972,9 @@ cmp [byte ptr offset view], 2
 jne _2d
 mov [byte ptr offset view], 0
 _2d:
+call black
+push offset mode
+call draw_2d
 jmp present
 
 right_pressed:
@@ -1696,7 +1999,7 @@ shl bx, 1
 add cx, [offset orientation + bx]
 shr bx, 1
 jmp present
-
+ 
 backward:
 mov si, offset mode
 push bx
@@ -1714,16 +2017,34 @@ shl bx, 1
 sub cx, [offset orientation + bx]
 shr bx, 1
 present:
-call black
+mov si, cx
+shr si, 2
+cmp [byte ptr offset blocks + si], 0
+je block_is_empty ;if the character didn't step on a coin block
+mov [byte ptr offset blocks + si], 0
+
+;;;plays a note
+block_is_empty:
 mov si, offset mode
 cmp [byte ptr offset view], 1
 jne present_3d
+
+
+;;;applys the changes in 2d (the location of the character and the coin blocks)
+push [offset char + 2]
+push [offset char]
 push bx
-push si
 push cx
-call draw_2d
+push offset blocks
+call apply_changes
+
+mov [offset char], cx ;updates the last location of the character
+mov [offset char + 2], bx ;updates the last orientation of the character
 jmp wait_for_data
 present_3d:
+call black
+
+push offset blocks
 push offset colors
 mov dx, offset depth_rectangles
 push bx
@@ -1732,6 +2053,9 @@ push dx ;the location of the corners of the rectangles
 push si ;the location of the maze
 push cx ;the location of the character
 call draw_3d
+
+mov [offset char], cx ;updates the last location of the character
+mov [offset char + 2], bx ;updates the last orientation of the character
 jmp wait_for_data
 
 ; --------------------------
