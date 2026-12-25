@@ -1,0 +1,4 @@
+# Keep the original DOS (CRLF) line endings
+*.asm -text linguist-language=Assembly
+*.EXE binary
+*.png binary
